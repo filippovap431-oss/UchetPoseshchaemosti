@@ -99,7 +99,32 @@ namespace UchetPoseshchaemosti
         {
             string attendanceDate = dateTimePicker1.Value.ToString("yyyy-MM-dd");
 
+            // Проверка заполненности отметок у всех студентов.
+            foreach (DataGridViewRow row in dataGridView1.Rows)
+            {
+                if (row.IsNewRow || row.Tag == null)
+                {
+                    continue;
+                }
+
+                object? statusValue = row.Cells["AttendanceStatus"].Value;
+
+                if (statusValue == null ||
+                    string.IsNullOrWhiteSpace(statusValue.ToString()))
+                {
+                    MessageBox.Show(
+                        "Выберите статус посещаемости для каждого студента.",
+                        "Не все отметки заполнены",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning
+                    );
+return;
+                }
+            }
+
+            // Сохранение всех отметок в одной транзакции.
             using (var connection = UchetPoseshchaemosti.Data.Database.GetConnection())
+            using (var transaction = connection.BeginTransaction())
             {
                 foreach (DataGridViewRow row in dataGridView1.Rows)
                 {
@@ -108,24 +133,12 @@ namespace UchetPoseshchaemosti
                         continue;
                     }
 
-                    object? statusValue = row.Cells["AttendanceStatus"].Value;
-
-                    if (statusValue == null ||
-                        string.IsNullOrWhiteSpace(statusValue.ToString()))
-                    {
-                        MessageBox.Show(
-                            "Выберите статус посещаемости для каждого студента.",
-                            "Не все отметки заполнены",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Warning
-                        );
-                        return;
-                    }
-
                     long studentId = Convert.ToInt64(row.Tag);
-                    string status = statusValue.ToString()!;
+                    string status = row.Cells["AttendanceStatus"].Value!.ToString()!;
 
                     using var command = connection.CreateCommand();
+
+                    command.Transaction = transaction;
 
                     command.CommandText = @"
                         INSERT INTO Attendance (StudentId, AttendanceDate, Status)
@@ -140,6 +153,8 @@ namespace UchetPoseshchaemosti
 
                     command.ExecuteNonQuery();
                 }
+
+                transaction.Commit();
             }
 
             MessageBox.Show("Посещаемость успешно сохранена.");
@@ -213,7 +228,7 @@ namespace UchetPoseshchaemosti
             }
 
             MessageBox.Show(
-                $"Посещаемость за {dateTimePicker1.Value:dd.MM.yyyy}\n\n" +
+$"Посещаемость за {dateTimePicker1.Value:dd.MM.yyyy}\n\n" +
                 $"Присутствовали: {presentCount}\n" +
                 $"Отсутствовали: {absentCount}\n" +
                 $"Опоздали: {lateCount}\n" +
